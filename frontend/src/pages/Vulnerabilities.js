@@ -17,6 +17,9 @@ export default function Vulnerabilities() {
     const [filterType, setFilterType] = useState('');
     const [filterStatus, setFilterStatus] = useState('');
     
+    // Новое состояние для сортировки
+    const [sortOrder, setSortOrder] = useState('asc');
+    
     const [page, setPage] = useState(1);
     const [limit] = useState(5);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -28,7 +31,8 @@ export default function Vulnerabilities() {
 
     const COLORS = ['#ef4444', '#10b981', '#f59e0b', '#3b82f6', '#8b5cf6', '#06b6d4', '#ec4899', '#64748b'];
 
-    useEffect(() => { fetchLookups(); fetchVulns(); }, [page, filterType, filterStatus]);
+    // Добавлен sortOrder в зависимости
+    useEffect(() => { fetchLookups(); fetchVulns(); }, [page, filterType, filterStatus, sortOrder]);
 
     const fetchLookups = async () => {
         try {
@@ -54,14 +58,22 @@ export default function Vulnerabilities() {
                 setAvailableTypes([...new Set(allRes.data.map(v => v.id_vultype))].sort((a, b) => a - b));
                 setAvailableStatuses([...new Set(allRes.data.map(v => v.fix_status))]);
             }
-            const res = await api.get(`/vulnerabilities/?skip=${(page - 1) * limit}&limit=${limit}`);
+            // Вызов API с учетом серверной сортировки
+            const res = await api.get(`/vulnerabilities/?skip=${(page - 1) * limit}&limit=${limit}&sort_order=${sortOrder}`);
             let data = Array.isArray(res.data) ? res.data : [];
             if (filterType) data = data.filter(v => v.id_vultype.toString() === filterType.toString());
             if (filterStatus) data = data.filter(v => v.fix_status === filterStatus);
-            data.sort((a, b) => a.id_vul - b.id_vul);
             setVulns(data);
         } catch (err) { setVulns([]); }
         setIsLoading(false);
+    };
+
+    // Функция сброса
+    const handleReset = () => {
+        setSortOrder('asc');
+        setFilterType('');
+        setFilterStatus('');
+        setPage(1);
     };
 
     const handleSubmit = async (e) => {
@@ -176,9 +188,13 @@ export default function Vulnerabilities() {
                 </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
                 <h2 style={{ margin: 0, color: '#0f172a' }}>База уязвимостей</h2>
-                <div style={{ display: 'flex', gap: '15px' }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
+                        <option value="asc">ID ↑</option>
+                        <option value="desc">ID ↓</option>
+                    </select>
                     <select value={filterType} onChange={e => setFilterType(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
                         <option value="">Все типы</option>
                         {availableTypes.map(t => <option key={t} value={t}>{t} ({vulTypesMap[t] || '...'})</option>)}
@@ -187,7 +203,8 @@ export default function Vulnerabilities() {
                         <option value="">Все статусы</option>
                         {availableStatuses.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}>+ Добавить</button>}
+                    <button onClick={handleReset} style={{ background: '#e2e8f0', color: '#475569', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Сброс</button>
+                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+ Добавить</button>}
                 </div>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>

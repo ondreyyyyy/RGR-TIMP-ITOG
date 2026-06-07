@@ -62,8 +62,8 @@ export default function Login() {
                 {info && <p style={{ color: '#2563eb', textAlign: 'center', marginBottom: '15px' }}>{info}</p>}
                 {!is2FAStep ? (
                     <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                        <input type="text" placeholder="Логин" value={login} onChange={e => setLogin(e.target.value)} required style={inputStyle}/>
-                        <input type="password" placeholder="Пароль" value={password} onChange={e => setPassword(e.target.value)} required style={inputStyle}/>
+                        <input type="text" placeholder="Логин" maxLength="50" value={login} onChange={e => setLogin(e.target.value)} required style={inputStyle}/>
+                        <input type="password" placeholder="Пароль" maxLength="255" value={password} onChange={e => setPassword(e.target.value)} required style={inputStyle}/>
                         <button type="submit" style={{ padding: '12px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', marginTop: '10px' }}>Войти</button>
                     </form>
                 ) : (

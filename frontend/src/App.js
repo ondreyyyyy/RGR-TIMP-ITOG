@@ -10,6 +10,8 @@ import ResponseMeasures from './pages/responsemeasures';
 import Objects from './pages/Objects';
 import Staff from './pages/Staff';
 import Profile from './pages/Profile';
+import SystemLogs from './pages/SystemLogs'; 
+import Backups from './pages/Backups';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import Toast from './components/Toast';
@@ -36,7 +38,9 @@ function App() {
               <Route path="/staff" element={<Staff />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/vul-types" element={<VulTypes />} />
-              <Route path="/response-measures" element={<ResponseMeasures />} />    
+              <Route path="/response-measures" element={<ResponseMeasures />} />
+              <Route path="/system-logs" element={<SystemLogs />} /> 
+              <Route path="/backups" element={<Backups />} />
               
               <Route path="/" element={<Navigate to="/incidents" replace />} />
           </Route>

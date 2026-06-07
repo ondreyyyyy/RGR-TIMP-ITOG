@@ -11,6 +11,10 @@ export default function Objects() {
     const [allObjectsStats, setAllObjectsStats] = useState([]);
     const [allIncidents, setAllIncidents] = useState([]);
     const [availableTypes, setAvailableTypes] = useState([]); 
+    
+    // Новое состояние для сортировки
+    const [sortOrder, setSortOrder] = useState('asc');
+    
     const [page, setPage] = useState(1);
     const [limit] = useState(5);
     const [filterType, setFilterType] = useState('');
@@ -23,7 +27,8 @@ export default function Objects() {
     const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#64748b', '#06b6d4', '#ec4899'];
 
     useEffect(() => { fetchLookups(); }, []);
-    useEffect(() => { fetchObjects(); }, [page, filterType]);
+    // Добавлен sortOrder в зависимости
+    useEffect(() => { fetchObjects(); }, [page, filterType, sortOrder]);
 
     const fetchLookups = async () => {
         try {
@@ -40,13 +45,20 @@ export default function Objects() {
                 setAllObjectsStats(allRes.data);
                 setAvailableTypes([...new Set(allRes.data.map(o => o.obj_type))]);
             }
-            const res = await api.get(`/objects/?skip=${(page - 1) * limit}&limit=${limit}`);
+            // Запрос с учетом серверной сортировки
+            const res = await api.get(`/objects/?skip=${(page - 1) * limit}&limit=${limit}&sort_order=${sortOrder}`);
             let data = Array.isArray(res.data) ? res.data : [];
             if (filterType) data = data.filter(o => o.obj_type === filterType);
-            data.sort((a, b) => a.id_obj - b.id_obj);
             setObjects(data);
         } catch (err) { setObjects([]); }
         setIsLoading(false);
+    };
+
+    // Функция сброса
+    const handleReset = () => {
+        setSortOrder('asc');
+        setFilterType('');
+        setPage(1);
     };
 
     const handleSubmit = async (e) => {
@@ -71,7 +83,6 @@ export default function Objects() {
         return Object.keys(counts).map(k => ({ name: k, value: counts[k] }));
     }, [allObjectsStats]);
 
-    // Карта цветов для типов объектов (для покраски бейджей в таблице)
     const typeColorsMap = useMemo(() => {
         const map = {};
         typeData.forEach((item, index) => {
@@ -164,19 +175,24 @@ export default function Objects() {
                 </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
                 <h2 style={{ margin: 0, color: '#0f172a' }}>Реестр объектов</h2>
                 <div style={{ display: 'flex', gap: '15px' }}>
+                    <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
+                        <option value="asc">ID ↑</option>
+                        <option value="desc">ID ↓</option>
+                    </select>
                     <select value={filterType} onChange={e => setFilterType(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
                         <option value="">Все типы</option>
                         {availableTypes.map(type => <option key={type} value={type}>{type}</option>)}
                     </select>
+                    <button onClick={handleReset} style={{ background: '#e2e8f0', color: '#475569', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Сброс</button>
                     {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}>+ Добавить</button>}
                 </div>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ background: '#f8fafc', color: '#475569', textAlign: 'left' }}>
-                    <th style={tdStyle}>ID</th><th style={tdStyle}>Название</th><th style={tdStyle}>Тип</th><th style={tdStyle}>Локация</th>{canEdit && <th style={{...tdStyle, textAlign: 'right'}}>Действия</th>}
+                    <th style={tdStyle}>ID</th><th style={tdStyle}>Название</th><th style={tdStyle}>Тип</th><th style={tdStyle}>Локация</th><th style={{...tdStyle, textAlign: 'right'}}>Действия</th>
                 </tr></thead>
                 <tbody>
                     {isLoading ? <tr><td colSpan="5" style={{ textAlign: 'center', padding: '40px' }}><div style={{ display: 'inline-block', width: '30px', height: '30px', border: '3px solid #e2e8f0', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite' }} /></td></tr> : objects.map(obj => (
@@ -188,15 +204,17 @@ export default function Objects() {
                                 </span>
                             </td>
                             <td style={tdStyle}>{obj.location}</td>
-                            {canEdit && (
-                                <td style={{...tdStyle, textAlign: 'right'}}>
-                                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                                        <button onClick={() => setDetailsObj(obj)} style={{ background: '#f1f5f9', color: '#475569', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Инфо</button>
-                                        <button onClick={() => openModal(obj)} style={{ background: '#eff6ff', color: '#2563eb', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Изм.</button>
-                                        <button onClick={() => handleDelete(obj.id_obj)} style={{ background: '#fef2f2', color: '#dc2626', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Удалить</button>
-                                    </div>
-                                </td>
-                            )}
+                            <td style={{...tdStyle, textAlign: 'right'}}>
+                                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                                    <button onClick={() => setDetailsObj(obj)} style={{ background: '#f1f5f9', color: '#475569', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Инфо</button>
+                                    {canEdit && (
+                                        <>
+                                            <button onClick={() => openModal(obj)} style={{ background: '#eff6ff', color: '#2563eb', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Изм.</button>
+                                            <button onClick={() => handleDelete(obj.id_obj)} style={{ background: '#fef2f2', color: '#dc2626', border: 'none', padding: '6px 12px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Удалить</button>
+                                        </>
+                                    )}
+                                </div>
+                            </td>
                         </tr>
                     ))}
                 </tbody>

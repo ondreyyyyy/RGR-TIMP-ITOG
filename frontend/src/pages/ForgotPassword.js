@@ -13,13 +13,27 @@ export default function ForgotPassword() {
     const navigate = useNavigate();
 
     const validatePassword = (pwd) => {
-        const regex = /^(?=.*\d)(?=.*[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|`~-]).{7,}$/;
-        return regex.test(pwd);
+        if (pwd.length < 7 || pwd.length > 255) return false;
+        const latinMatches = pwd.match(/[A-Za-z]/g);
+        if (!latinMatches || latinMatches.length < 4) return false;
+        if (!/\d/.test(pwd)) return false;
+        if (!/[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|`~\-]/.test(pwd)) return false;
+        return true;
+    };
+
+    const validateEmail = (v) => {
+        if (v.length > 100) return false;
+        return /^[A-Za-z0-9]+@(gmail\.com|yandex\.ru|mail\.ru)$/.test(v);
     };
 
     const handleSendCode = async (e) => {
         e.preventDefault();
         setError(''); setMessage('');
+        
+        if (!validateEmail(email)) {
+            return setError('Укажите корректный Email (только латиница и цифры до @, домены: gmail.com, yandex.ru, mail.ru).');
+        }
+
         try {
             await api.post('/password-recovery/send-code', { email });
             setMessage('Код восстановления отправлен на вашу почту');
@@ -37,7 +51,7 @@ export default function ForgotPassword() {
             return setError('Пароли не совпадают');
         }
         if (!validatePassword(password)) {
-            return setError('Пароль должен быть не менее 7 символов, содержать минимум 1 цифру и 1 спецсимвол');
+            return setError('Пароль должен быть от 7 до 255 символов, содержать минимум 4 латинские буквы, 1 цифру и 1 спецсимвол');
         }
 
         try {
@@ -61,15 +75,15 @@ export default function ForgotPassword() {
                 
                 {step === 1 ? (
                     <form onSubmit={handleSendCode} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                        <input type="email" placeholder="Введите ваш Email" value={email} onChange={e => setEmail(e.target.value)} required style={inputStyle}/>
+                        <input type="email" placeholder="Введите ваш Email" maxLength="100" value={email} onChange={e => setEmail(e.target.value)} required style={inputStyle}/>
                         <button type="submit" style={btnStyle}>Отправить код</button>
                     </form>
                 ) : (
                     <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
                         <input type="text" placeholder="Код из письма" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required style={inputStyle}/>
-                        <input type="password" placeholder="Новый пароль" value={password} onChange={e => setPassword(e.target.value)} required style={inputStyle}/>
-                        <input type="password" placeholder="Повторите пароль" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required style={inputStyle}/>
-                        <div style={{ fontSize: '12px', color: '#64748b' }}>Минимум 7 символов, 1 цифра, 1 спецсимвол.</div>
+                        <input type="password" placeholder="Новый пароль" maxLength="255" value={password} onChange={e => setPassword(e.target.value)} required style={inputStyle}/>
+                        <input type="password" placeholder="Повторите пароль" maxLength="255" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required style={inputStyle}/>
+                        <div style={{ fontSize: '12px', color: '#64748b' }}>Мин. 7 символов, 4 лат. буквы, 1 цифра, 1 спецсимвол.</div>
                         <button type="submit" style={btnStyle}>Изменить пароль</button>
                     </form>
                 )}

@@ -93,3 +93,10 @@ class ResponseLog(Base):
     date_exec = Column(Date, nullable=False)
     time_exec = Column(Time, nullable=False)
     result = Column(Text, nullable=True)
+
+class SystemLog(Base):
+    __tablename__ = "system_log"
+    id_log = Column(Integer, primary_key=True, index=True)
+    id_s = Column(Integer, ForeignKey("staff.id_s", ondelete="SET NULL"), nullable=True, index=True)
+    action = Column(String(255), nullable=False)
+    timestamp = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

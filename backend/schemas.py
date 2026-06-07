@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, EmailStr, field_validator
-from typing import Optional
-from datetime import date, time
+from typing import Optional, List
+from datetime import date, time, datetime
 
 ALLOWED_DOMAINS = ["gmail.com", "mail.ru", "yandex.ru"]
 
@@ -72,8 +72,6 @@ class RespMeasureResponse(RespMeasureBase):
     id_meas: int
     class Config:
         from_attributes = True
-
-# --- ИЗМЕНЕНИЯ: ВСЕ ВНЕШНИЕ КЛЮЧИ ТЕПЕРЬ ОПЦИОНАЛЬНЫ (Optional) ---
 
 class IncidentBase(BaseModel):
     id_obj: Optional[int] = None
@@ -149,3 +147,15 @@ class PasswordResetRequest(BaseModel):
     email: EmailStr
     code: str = Field(..., min_length=6, max_length=6)
     new_password: str
+
+class SystemLogResponse(BaseModel):
+    id_log: int
+    id_s: Optional[int] = None
+    action: str
+    timestamp: datetime
+    class Config:
+        from_attributes = True
+
+class SystemLogPaginated(BaseModel):
+    total: int
+    items: List[SystemLogResponse]

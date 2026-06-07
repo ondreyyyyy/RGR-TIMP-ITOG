@@ -13,21 +13,43 @@ export default function Register() {
         phonenum: '', login: '', email: '', password: '', role: 'user', code: '' 
     });
 
-    const validatePassword = (pwd) => {
-        if (pwd.length < 7) return "Пароль должен содержать минимум 7 символов.";
-        if (!/\d/.test(pwd)) return "Пароль должен содержать хотя бы одну цифру.";
-        if (!/[!@#$%^&*(),.?":{}|<>\-_]/.test(pwd)) return "Пароль должен содержать хотя бы один спецсимвол.";
-        return "";
-    };
-
-    const validateEmailDomain = (email) => {
-        const allowedDomains = ['gmail.com', 'mail.ru', 'yandex.ru'];
-        // Разбиваем почту по @ и берем последнюю часть (домен), переводим в нижний регистр
-        const domain = email.split('@').pop().toLowerCase();
+    const validateForm = () => {
+        const cyrillicStrict = /^[А-Яа-яЁё]+$/;
+        const cyrillicExtended = /^[А-Яа-яЁё\s-]+$/;
         
-        if (!allowedDomains.includes(domain)) {
-            return "Разрешены только почтовые ящики на доменах @gmail.com, @mail.ru, @yandex.ru";
+        if (!cyrillicStrict.test(formData.surname)) return "Фамилия должна содержать только кириллицу (без пробелов).";
+        if (formData.surname.length > 30) return "Фамилия максимум 30 символов.";
+        
+        if (!cyrillicStrict.test(formData.name)) return "Имя должно содержать только кириллицу (без пробелов).";
+        if (formData.name.length > 30) return "Имя максимум 30 символов.";
+        
+        if (formData.patronymic) {
+            if (!cyrillicStrict.test(formData.patronymic)) return "Отчество должно содержать только кириллицу.";
+            if (formData.patronymic.length > 30) return "Отчество максимум 30 символов.";
         }
+        
+        if (!cyrillicExtended.test(formData.position)) return "Должность должна содержать только кириллицу.";
+        if (formData.position.length > 100) return "Должность максимум 100 символов.";
+        
+        if (!/^7\d{10}$/.test(formData.phonenum)) return "Номер телефона должен содержать 11 цифр и начинаться с 7.";
+        
+        if (!/^[A-Za-z0-9]+$/.test(formData.login)) return "Логин должен содержать только латиницу или числа.";
+        if (formData.login.length > 50) return "Логин максимум 50 символов.";
+        
+        if (!/^[A-Za-z0-9]+@(gmail\.com|yandex\.ru|mail\.ru)$/.test(formData.email)) {
+            return "Email: только латинские буквы и числа до @, строго домены @gmail.com, @yandex.ru, @mail.ru.";
+        }
+        if (formData.email.length > 100) return "Email максимум 100 символов.";
+
+        const pwd = formData.password;
+        if (pwd.length < 7 || pwd.length > 255) return "Пароль должен содержать от 7 до 255 символов.";
+        if (!/^[A-Za-z0-9!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|`~\-]+$/.test(pwd)) return "Пароль должен содержать только латиницу, числа и спецсимволы.";
+        
+        const latinMatches = pwd.match(/[A-Za-z]/g);
+        if (!latinMatches || latinMatches.length < 4) return "Пароль должен содержать минимум 4 латинские буквы.";
+        if (!/\d/.test(pwd)) return "Пароль должен содержать минимум 1 цифру.";
+        if (!/[!@#$%^&*()_+={}\[\]:;"'<>,.?/\\|`~\-]/.test(pwd)) return "Пароль должен содержать минимум 1 спецсимвол.";
+        
         return "";
     };
 
@@ -36,17 +58,9 @@ export default function Register() {
         setError('');
         setInfo('');
 
-        // 1. Валидация почты
-        const emailError = validateEmailDomain(formData.email);
-        if (emailError) {
-            setError(emailError);
-            return;
-        }
-
-        // 2. Валидация пароля
-        const pwdError = validatePassword(formData.password);
-        if (pwdError) {
-            setError(pwdError);
+        const validationError = validateForm();
+        if (validationError) {
+            setError(validationError);
             return;
         }
 
@@ -55,7 +69,7 @@ export default function Register() {
             setIsCodeStep(true);
             setInfo('Код подтверждения отправлен на вашу почту!');
         } catch (err) {
-            setError(err.response?.data?.detail || 'Ошибка отправки кода (проверьте правильность почты)');
+            setError(err.response?.data?.detail || 'Ошибка отправки кода');
         }
     };
 
@@ -89,16 +103,10 @@ export default function Register() {
                         <input placeholder="Отчество" maxLength="30" value={formData.patronymic} onChange={e => setFormData({...formData, patronymic: e.target.value})} style={inputStyle}/>
                         <input placeholder="Должность" maxLength="100" value={formData.position} onChange={e => setFormData({...formData, position: e.target.value})} required style={inputStyle}/>
                         <input placeholder="Телефон (только цифры)" maxLength="11" value={formData.phonenum} onChange={e => setFormData({...formData, phonenum: e.target.value.replace(/\D/g, '')})} required style={inputStyle}/>
-                        <input type="email" placeholder="Email (@gmail.com, @mail.ru, @yandex.ru)" maxLength="100" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} required style={inputStyle}/>
+                        <input type="email" placeholder="Email (только @gmail.com, @mail.ru, @yandex.ru)" maxLength="100" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} required style={inputStyle}/>
                         <input placeholder="Логин" maxLength="50" value={formData.login} onChange={e => setFormData({...formData, login: e.target.value})} required style={inputStyle}/>
                         <input type="password" placeholder="Пароль" maxLength="255" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} required style={inputStyle}/>
                         
-                        <select value={formData.role} onChange={e => setFormData({...formData, role: e.target.value})} style={{ ...inputStyle, cursor: 'pointer', backgroundColor: '#f8fafc' }}>
-                            <option value="user">Пользователь</option>
-                            <option value="security">Сотрудник охраны</option>
-                            <option value="admin">Администратор</option>
-                        </select>
-
                         <button type="submit" style={{ padding: '12px', background: '#3b82f6', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', marginTop: '10px' }}>
                             Получить код на почту
                         </button>

@@ -1,11 +1,18 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useOutletContext, Link } from 'react-router-dom';
 import api from '../api/axios';
 import { PieChart, Pie, Cell, Tooltip as RechartsTooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Legend } from 'recharts';
 
 export default function Incidents() {
     const { currentUser } = useOutletContext();
     const canEdit = currentUser.role === 'admin' || currentUser.role === 'security';
+
+    const getNovosibirskDateString = () => {
+        const d = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Novosibirsk"}));
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    const minDateStr = "2000-01-01";
+    const maxDateStr = getNovosibirskDateString();
 
     const [incidents, setIncidents] = useState([]);
     const [allIncidentsStats, setAllIncidentsStats] = useState([]); 
@@ -17,6 +24,10 @@ export default function Incidents() {
     const [availableStates, setAvailableStates] = useState([]);
     const [filterThreat, setFilterThreat] = useState('');
     const [filterState, setFilterState] = useState('');
+    
+    const [sortOrder, setSortOrder] = useState('asc');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
     
     const [page, setPage] = useState(1);
     const [limit] = useState(5);
@@ -33,7 +44,7 @@ export default function Incidents() {
         fetchLookups();
         fetchIncidents(); 
         fetchOverdueIncidents();
-    }, [page, filterThreat, filterState]);
+    }, [page, filterThreat, filterState, sortOrder, startDate, endDate]);
 
     const fetchLookups = async () => {
         try {
@@ -62,14 +73,14 @@ export default function Incidents() {
                 setAvailableStates([...new Set(allRes.data.map(i => i.state))]);
             }
 
-            const res = await api.get(`/incidents/?skip=${(page - 1) * limit}&limit=${limit}`);
-            let data = Array.isArray(res.data) ? res.data : [];
-            
-            if (filterThreat) data = data.filter(i => i.threat_lvl.toString() === filterThreat.toString());
-            if (filterState) data = data.filter(i => i.state === filterState);
-            
-            data.sort((a, b) => a.id_inc - b.id_inc);
-            setIncidents(data);
+            let url = `/incidents/?skip=${(page - 1) * limit}&limit=${limit}&sort_order=${sortOrder}`;
+            if (startDate) url += `&start_date=${startDate}`;
+            if (endDate) url += `&end_date=${endDate}`;
+            if (filterThreat) url += `&threat_lvl=${filterThreat}`;
+            if (filterState) url += `&state=${filterState}`;
+
+            const res = await api.get(url);
+            setIncidents(Array.isArray(res.data) ? res.data : []);
         } catch (err) { setIncidents([]); }
         setIsLoading(false);
     };
@@ -86,8 +97,6 @@ export default function Incidents() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setModalError('');
-        const selectedDateTime = new Date(`${formData.inc_date}T${formData.inc_time}`);
-        if (selectedDateTime > new Date()) return setModalError('Ошибка: Нельзя указывать дату и время из будущего.');
         try { await api.get(`/objects/${formData.id_obj}`); } catch (err) { return setModalError(`Ошибка: Объект с ID ${formData.id_obj} не найден.`); }
         try { await api.get(`/staff/${formData.id_s}`); } catch (err) { return setModalError(`Ошибка: Сотрудник с ID ${formData.id_s} не найден.`); }
         
@@ -104,10 +113,19 @@ export default function Incidents() {
         if (window.confirm('Удалить?')) { await api.delete(`/incidents/${id_inc}`); fetchIncidents(); fetchOverdueIncidents(); }
     };
 
+    const handleReset = () => {
+        setSortOrder('asc');
+        setStartDate('');
+        setEndDate('');
+        setFilterThreat('');
+        setFilterState('');
+        setPage(1);
+    };
+
     const openModal = (inc = null) => {
         setModalError('');
         if (inc) { setFormData({...inc, inc_time: inc.inc_time ? inc.inc_time.slice(0, 8) : ''}); setEditingId(inc.id_inc); } 
-        else { setFormData({ id_obj: 1, id_s: currentUser.id_s, inc_type: '', inc_date: new Date().toISOString().split('T')[0], inc_time: '12:00:00', threat_lvl: 1, state: 'Открыт' }); setEditingId(null); }
+        else { setFormData({ id_obj: 1, id_s: currentUser.id_s, inc_type: '', inc_date: getNovosibirskDateString(), inc_time: '12:00:00', threat_lvl: 1, state: 'Открыт' }); setEditingId(null); }
         setIsModalOpen(true);
     };
 
@@ -130,7 +148,6 @@ export default function Incidents() {
 
     const labelStyle = { fontSize: '12px', fontWeight: 'bold', color: '#475569', marginBottom: '-5px' };
     const tdStyle = { padding: '12px', wordBreak: 'break-word', maxWidth: '200px' };
-    const todayDate = new Date().toISOString().split('T')[0];
 
     const renderPieLegend = (props) => {
         const { payload } = props;
@@ -161,6 +178,17 @@ export default function Incidents() {
         <div style={{ background: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
             <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
             
+            {currentUser.role === 'admin' && (
+                <div style={{ marginBottom: '15px', display: 'flex', gap: '20px' }}>
+                    <Link to="/backups" style={{ color: '#8b5cf6', textDecoration: 'underline', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>
+                        Резервные копии
+                    </Link>
+                    <Link to="/system-logs" style={{ color: '#3b82f6', textDecoration: 'underline', fontWeight: 'bold', fontSize: '16px', cursor: 'pointer' }}>
+                        Логи системы
+                    </Link>
+                </div>
+            )}
+
             <div style={{ display: 'flex', gap: '20px', marginBottom: '30px', height: '320px' }}>
                 <div style={{ flex: 1, background: '#f8fafc', borderRadius: '10px', padding: '15px', display: 'flex', flexDirection: 'column' }}>
                     <h4 style={{ margin: '0 0 10px 0', textAlign: 'center', color: '#475569' }}>Статус инцидентов</h4>
@@ -202,9 +230,15 @@ export default function Incidents() {
                     Внимание: обнаружены инциденты с реагированием дольше 24 часов ({overdueIncidents.map(i => `#${i.id_inc}`).join(', ')}).
                 </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
                 <h2 style={{ margin: 0, color: '#0f172a' }}>Журнал инцидентов</h2>
-                <div style={{ display: 'flex', gap: '15px' }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
+                        <option value="asc">ID ↑</option>
+                        <option value="desc">ID ↓</option>
+                    </select>
+                    <input type="date" value={startDate} min={minDateStr} max={maxDateStr} onChange={e => setStartDate(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} title="С даты"/>
+                    <input type="date" value={endDate} min={minDateStr} max={maxDateStr} onChange={e => setEndDate(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} title="По дату"/>
                     <select value={filterThreat} onChange={e => setFilterThreat(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
                         <option value="">Все угрозы</option>
                         {availableThreats.map(t => <option key={t} value={t}>Угроза: {t}</option>)}
@@ -213,7 +247,8 @@ export default function Incidents() {
                         <option value="">Все состояния</option>
                         {availableStates.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
-                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}>+ Добавить</button>}
+                    <button onClick={handleReset} style={{ background: '#e2e8f0', color: '#475569', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Сброс</button>
+                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+ Добавить</button>}
                 </div>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -292,7 +327,7 @@ export default function Incidents() {
                             <label style={labelStyle}>ID Сотрудника (авто)</label><input type="number" value={formData.id_s} onChange={e => setFormData({...formData, id_s: parseInt(e.target.value) || 1})} disabled={currentUser.role !== 'admin'} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', background: currentUser.role !== 'admin' ? '#f1f5f9' : 'white' }}/>
                             <label style={labelStyle}>Тип инцидента</label><input maxLength="100" value={formData.inc_type} onChange={e => setFormData({...formData, inc_type: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/>
                             <div style={{ display: 'flex', gap: '10px' }}>
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}><label style={labelStyle}>Дата</label><input type="date" max={todayDate} value={formData.inc_date} onChange={e => setFormData({...formData, inc_date: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/></div>
+                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}><label style={labelStyle}>Дата</label><input type="date" min={minDateStr} max={maxDateStr} value={formData.inc_date} onChange={e => setFormData({...formData, inc_date: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/></div>
                                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}><label style={labelStyle}>Время</label><input type="time" step="1" value={formData.inc_time} onChange={e => setFormData({...formData, inc_time: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/></div>
                             </div>
                             <label style={labelStyle}>Уровень угрозы (1-10)</label><input type="number" min="1" max="10" value={formData.threat_lvl} onChange={e => setFormData({...formData, threat_lvl: parseInt(e.target.value) || 1})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/>

@@ -7,40 +7,62 @@ export default function ResponseMeasures() {
     const canEdit = currentUser.role === 'admin';
 
     const [measures, setMeasures] = useState([]);
+    const [sortOrder, setSortOrder] = useState('asc');
     const [page, setPage] = useState(1);
-    const [limit] = useState(5);
+    const [limit] = useState(5); 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
-    const [formData, setFormData] = useState({ meas_name: '', time_reg: 0 });
+    const [formData, setFormData] = useState({ meas_name: '', time_reg: 1 });
 
-    useEffect(() => { fetchMeasures(); }, [page]);
+    useEffect(() => { 
+        fetchMeasures(); 
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page, sortOrder]);
 
     const fetchMeasures = async () => {
         setIsLoading(true);
         try {
-            const res = await api.get(`/response_measures/?skip=${(page - 1) * limit}&limit=${limit}`);
+            const res = await api.get(`/response_measures/?skip=${(page - 1) * limit}&limit=${limit}&sort_order=${sortOrder}`);
             let data = Array.isArray(res.data) ? res.data : [];
-            data.sort((a, b) => a.id_meas - b.id_meas);
             setMeasures(data);
         } catch (err) { setMeasures([]); }
         setIsLoading(false);
     };
 
+    const handleReset = () => {
+        setSortOrder('asc');
+        setPage(1);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        
+        const timeVal = parseInt(formData.time_reg);
+        if (isNaN(timeVal) || timeVal < 1 || timeVal > 300) {
+            alert('Время реагирования должно быть числом от 1 до 300.');
+            return;
+        }
+
         if (editingId) await api.put(`/response_measures/${editingId}`, formData);
         else await api.post('/response_measures/', formData);
         setIsModalOpen(false); fetchMeasures();
     };
 
     const handleDelete = async (id) => {
-        if (window.confirm('Удалить меру?')) { await api.delete(`/response_measures/${id}`); fetchMeasures(); }
+        if (window.confirm('Удалить меру?')) {
+            try {
+                await api.delete(`/response_measures/${id}`);
+                fetchMeasures();
+            } catch (err) {
+                alert(err.response?.data?.detail || 'Ошибка при удалении');
+            }
+        }
     };
 
     const openModal = (item = null) => {
-        if (item) { setFormData({ meas_name: item.meas_name, time_reg: item.time_reg || 0 }); setEditingId(item.id_meas); } 
-        else { setFormData({ meas_name: '', time_reg: 0 }); setEditingId(null); }
+        if (item) { setFormData({ meas_name: item.meas_name, time_reg: item.time_reg || 1 }); setEditingId(item.id_meas); } 
+        else { setFormData({ meas_name: '', time_reg: 1 }); setEditingId(null); }
         setIsModalOpen(true);
     };
 
@@ -51,9 +73,16 @@ export default function ResponseMeasures() {
         <div style={{ background: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
             <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
             
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h2 style={{ margin: 0, color: '#0f172a' }}>Справочник: Меры реагирования</h2>
-                {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}>+ Новая мера</button>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+                <h2 style={{ margin: '0 0 20px 0', color: '#0f172a' }}>Справочник: Меры реагирования</h2>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                    <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
+                        <option value="asc">ID ↑</option>
+                        <option value="desc">ID ↓</option>
+                    </select>
+                    <button onClick={handleReset} style={{ background: '#e2e8f0', color: '#475569', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Сброс</button>
+                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+ Новая мера</button>}
+                </div>
             </div>
             
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -103,8 +132,8 @@ export default function ResponseMeasures() {
                             <label style={labelStyle}>Название меры</label>
                             <input maxLength="150" value={formData.meas_name} onChange={e => setFormData({...formData, meas_name: e.target.value})} required style={{ padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}/>
                             
-                            <label style={labelStyle}>Время (мин)</label>
-                            <input type="number" min="0" value={formData.time_reg} onChange={e => setFormData({...formData, time_reg: parseInt(e.target.value)})} style={{ padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}/>
+                            <label style={labelStyle}>Время (от 1 до 300 мин)</label>
+                            <input type="number" min="1" max="300" value={formData.time_reg} onChange={e => setFormData({...formData, time_reg: parseInt(e.target.value) || ''})} required style={{ padding: '10px', borderRadius: '6px', border: '1px solid #cbd5e1' }}/>
                             
                             <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                                 <button type="submit" style={{ flex: 1, background: '#3b82f6', color: 'white', padding: '10px', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>Сохранить</button>

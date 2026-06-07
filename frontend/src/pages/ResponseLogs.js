@@ -7,6 +7,13 @@ export default function ResponseLogs() {
     const { currentUser } = useOutletContext();
     const canEdit = currentUser.role === 'admin' || currentUser.role === 'security';
 
+    const getNovosibirskDateString = () => {
+        const d = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Novosibirsk"}));
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    };
+    const minDateStr = "2000-01-01";
+    const maxDateStr = getNovosibirskDateString();
+
     const [logs, setLogs] = useState([]);
     const [allLogsStats, setAllLogsStats] = useState([]);
     const [staffMap, setStaffMap] = useState({});
@@ -19,6 +26,10 @@ export default function ResponseLogs() {
     const [filterInc, setFilterInc] = useState('');
     const [filterMeas, setFilterMeas] = useState('');
     
+    const [sortOrder, setSortOrder] = useState('asc');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+
     const [page, setPage] = useState(1);
     const [limit] = useState(5);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -26,11 +37,11 @@ export default function ResponseLogs() {
     const [editingId, setEditingId] = useState(null);
     const [modalError, setModalError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [formData, setFormData] = useState({ id_inc: 1, id_meas: 1, id_s: 1, date_exec: '', time_exec: '', result: '' });
+    const [formData, setFormData] = useState({ id_inc: 1, id_meas: 1, id_s: 1, date_exec: getNovosibirskDateString(), time_exec: '12:00', result: '' });
 
     const COLORS = ['#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#64748b', '#06b6d4', '#ec4899'];
 
-    useEffect(() => { fetchLookups(); fetchLogs(); }, [page, filterInc, filterMeas]);
+    useEffect(() => { fetchLookups(); fetchLogs(); }, [page, filterInc, filterMeas, sortOrder, startDate, endDate]);
 
     const fetchLookups = async () => {
         try {
@@ -60,19 +71,46 @@ export default function ResponseLogs() {
                 setAvailableIncs([...new Set(allRes.data.map(l => l.id_inc))].sort((a, b) => a - b));
                 setAvailableMeas([...new Set(allRes.data.map(l => l.id_meas))].sort((a, b) => a - b));
             }
-            const res = await api.get(`/response_logs/?skip=${(page - 1) * limit}&limit=${limit}`);
+            
+            let url = `/response_logs/?skip=${(page - 1) * limit}&limit=${limit}&sort_order=${sortOrder}`;
+            if (startDate) url += `&start_date=${startDate}`;
+            if (endDate) url += `&end_date=${endDate}`;
+            const res = await api.get(url);
+            
             let data = Array.isArray(res.data) ? res.data : [];
             if (filterInc) data = data.filter(l => l.id_inc.toString() === filterInc.toString());
             if (filterMeas) data = data.filter(l => l.id_meas.toString() === filterMeas.toString());
-            data.sort((a, b) => a.id_log - b.id_log);
             setLogs(data);
         } catch (err) { setLogs([]); }
         setIsLoading(false);
     };
 
+    const handleReset = () => {
+        setSortOrder('asc');
+        setStartDate('');
+        setEndDate('');
+        setFilterInc('');
+        setFilterMeas('');
+        setPage(1);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setModalError('');
+        
+        // Валидация существования меры и сотрудника
+        try {
+            await api.get(`/response_measures/${formData.id_meas}`);
+        } catch (err) {
+            return setModalError('Ошибка: Меры реагирования с таким ID не существует.');
+        }
+
+        try {
+            await api.get(`/staff/${formData.id_s}`);
+        } catch (err) {
+            return setModalError('Ошибка: Сотрудника с таким ID не существует.');
+        }
+
         let selectedTime = formData.time_exec;
         if (selectedTime && selectedTime.length === 5) selectedTime += ':00';
         
@@ -101,8 +139,8 @@ export default function ResponseLogs() {
 
     const openModal = (log = null) => {
         setModalError('');
-        if (log) { setFormData({...log, time_exec: log.time_exec ? log.time_exec.slice(0, 8) : '', result: log.result || ''}); setEditingId(log.id_log); } 
-        else { setFormData({ id_inc: availableIncs.length ? availableIncs[0] : 1, id_meas: 1, id_s: currentUser.id_s, date_exec: new Date().toISOString().split('T')[0], time_exec: '12:00:00', result: '' }); setEditingId(null); }
+        if (log) { setFormData({...log, time_exec: log.time_exec ? log.time_exec.slice(0, 5) : '', result: log.result || ''}); setEditingId(log.id_log); } 
+        else { setFormData({ id_inc: availableIncs.length ? availableIncs[0] : 1, id_meas: 1, id_s: currentUser.id_s, date_exec: getNovosibirskDateString(), time_exec: '12:00', result: '' }); setEditingId(null); }
         setIsModalOpen(true);
     };
 
@@ -114,7 +152,6 @@ export default function ResponseLogs() {
         return Object.keys(counts).map(k => ({ name: k, value: counts[k] }));
     }, [allLogsStats, measMap]);
 
-    // Обновленная логика для диаграммы (разная для Админа и Сотрудников)
     const staffData = useMemo(() => {
         if (currentUser.role !== 'admin') {
             const myIncidents = Object.keys(incDetailsMap).length;
@@ -157,7 +194,7 @@ export default function ResponseLogs() {
 
     const labelStyle = { fontSize: '12px', fontWeight: 'bold', color: '#475569', marginBottom: '-5px' };
     const tdStyle = { padding: '12px', wordBreak: 'break-word', maxWidth: '200px' };
-    const todayDate = new Date().toISOString().split('T')[0];
+    const todayDate = getNovosibirskDateString();
 
     const renderPieLegend = (props) => {
         const { payload } = props;
@@ -226,9 +263,15 @@ export default function ResponseLogs() {
                 </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
                 <h2 style={{ margin: 0, color: '#0f172a' }}>Журнал реагирования</h2>
-                <div style={{ display: 'flex', gap: '15px' }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
+                        <option value="asc">ID ↑</option>
+                        <option value="desc">ID ↓</option>
+                    </select>
+                    <input type="date" value={startDate} min={minDateStr} max={maxDateStr} onChange={e => setStartDate(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} title="С даты"/>
+                    <input type="date" value={endDate} min={minDateStr} max={maxDateStr} onChange={e => setEndDate(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} title="По дату"/>
                     <select value={filterInc} onChange={e => setFilterInc(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
                         <option value="">Все инциденты</option>
                         {availableIncs.map(i => <option key={i} value={i}>{i} ({incMap[i] || '...'})</option>)}
@@ -237,7 +280,8 @@ export default function ResponseLogs() {
                         <option value="">Все меры</option>
                         {availableMeas.map(m => <option key={m} value={m}>{m} ({measMap[m] || '...'})</option>)}
                     </select>
-                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}>+ Добавить</button>}
+                    <button onClick={handleReset} style={{ background: '#e2e8f0', color: '#475569', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Сброс</button>
+                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+ Добавить</button>}
                 </div>
             </div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -315,7 +359,7 @@ export default function ResponseLogs() {
                             <label style={labelStyle}>ID Сотрудника (авто)</label>
                             <input type="number" value={formData.id_s} onChange={e => setFormData({...formData, id_s: parseInt(e.target.value) || 1})} disabled={currentUser.role !== 'admin'} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', background: currentUser.role !== 'admin' ? '#f1f5f9' : 'white' }}/>
                             <div style={{ display: 'flex', gap: '10px' }}>
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}><label style={labelStyle}>Дата</label><input type="date" max={todayDate} value={formData.date_exec} onChange={e => setFormData({...formData, date_exec: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/></div>
+                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}><label style={labelStyle}>Дата</label><input type="date" min={minDateStr} max={todayDate} value={formData.date_exec} onChange={e => setFormData({...formData, date_exec: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/></div>
                                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}><label style={labelStyle}>Время</label><input type="time" step="1" value={formData.time_exec} onChange={e => setFormData({...formData, time_exec: e.target.value})} required style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}/></div>
                             </div>
                             <label style={labelStyle}>Результат</label><textarea value={formData.result} onChange={e => setFormData({...formData, result: e.target.value})} rows="2" style={{ padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', resize: 'none' }}></textarea>

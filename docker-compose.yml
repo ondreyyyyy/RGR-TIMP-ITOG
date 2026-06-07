@@ -13,6 +13,11 @@ services:
       - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql_data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nvrff -d securityhub"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   backend:
     build: ./backend
@@ -22,10 +27,11 @@ services:
     env_file:
       - ./backend/.env 
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     restart: always
-#    volumes:
- #     - backend_data:/app 
+    volumes:
+      - backups_data:/app/backups
 
   frontend:
     build: ./frontend
@@ -39,3 +45,4 @@ services:
 volumes:
   backend_data:
   db_data:
+  backups_data:

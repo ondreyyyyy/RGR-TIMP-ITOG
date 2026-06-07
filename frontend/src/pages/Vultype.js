@@ -7,35 +7,56 @@ export default function VulTypes() {
     const canEdit = currentUser.role === 'admin';
 
     const [types, setTypes] = useState([]);
+    const [sortOrder, setSortOrder] = useState('asc');
     const [page, setPage] = useState(1);
-    const [limit] = useState(5);
+    const [limit] = useState(5); 
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
     const [formData, setFormData] = useState({ type_name: '' });
 
-    useEffect(() => { fetchTypes(); }, [page]);
+    useEffect(() => { 
+        fetchTypes(); 
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [page, sortOrder]);
 
     const fetchTypes = async () => {
         setIsLoading(true);
         try {
-            const res = await api.get(`/vulnerability_types/?skip=${(page - 1) * limit}&limit=${limit}`);
+            const res = await api.get(`/vulnerability_types/?skip=${(page - 1) * limit}&limit=${limit}&sort_order=${sortOrder}`);
             let data = Array.isArray(res.data) ? res.data : [];
-            data.sort((a, b) => a.id_vultype - b.id_vultype);
             setTypes(data);
         } catch (err) { setTypes([]); }
         setIsLoading(false);
     };
 
+    const handleReset = () => {
+        setSortOrder('asc');
+        setPage(1);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        
+        if (!/^[А-Яа-яЁё\s]+$/.test(formData.type_name)) {
+            alert('Наименование типа может содержать только кириллицу.');
+            return;
+        }
+
         if (editingId) await api.put(`/vulnerability_types/${editingId}`, formData);
         else await api.post('/vulnerability_types/', formData);
         setIsModalOpen(false); fetchTypes();
     };
 
     const handleDelete = async (id) => {
-        if (window.confirm('Удалить тип уязвимости?')) { await api.delete(`/vulnerability_types/${id}`); fetchTypes(); }
+        if (window.confirm('Удалить тип уязвимости?')) {
+            try {
+                await api.delete(`/vulnerability_types/${id}`);
+                fetchTypes();
+            } catch (err) {
+                alert(err.response?.data?.detail || 'Ошибка при удалении');
+            }
+        }
     };
 
     const openModal = (item = null) => {
@@ -51,9 +72,16 @@ export default function VulTypes() {
         <div style={{ background: 'white', padding: '30px', borderRadius: '12px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
             <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
             
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h2 style={{ margin: 0, color: '#0f172a' }}>Справочник: Типы уязвимостей</h2>
-                {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer' }}>+ Новый тип</button>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+                <h2 style={{ margin: '0 0 20px 0', color: '#0f172a' }}>Справочник: Типы уязвимостей</h2>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                    <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
+                        <option value="asc">ID ↑</option>
+                        <option value="desc">ID ↓</option>
+                    </select>
+                    <button onClick={handleReset} style={{ background: '#e2e8f0', color: '#475569', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>Сброс</button>
+                    {canEdit && <button onClick={() => openModal()} style={{ background: '#10b981', color: 'white', padding: '8px 16px', borderRadius: '6px', border: 'none', cursor: 'pointer', fontWeight: 'bold' }}>+ Новый тип</button>}
+                </div>
             </div>
             
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
